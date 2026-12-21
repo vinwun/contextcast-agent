@@ -8,7 +8,14 @@ version = "0.1.0"
 description = "Cast context to your Claude Code agent with voice and screen recording."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["faster-whisper>=1.1", "numpy", "sounddevice"]
+
+[project.optional-dependencies]
+# GPU transcription with an NVIDIA card (about 1 GB of CUDA libraries)
+cuda = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
+
+[project.scripts]
+ctxcast = "ctxcast.cli:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]

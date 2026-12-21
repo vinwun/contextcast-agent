@@ -10,7 +10,7 @@ PROJECT_CONFIG = Path(".claude") / "ctxcast.toml"
 
 
 class ConfigError(ValueError):
-    """A config file has an unknown key or a value of the wrong type."""
+    """A config file has an unknown key or a value of the wrong type or range."""
 
 
 @dataclass(frozen=True)
@@ -18,8 +18,23 @@ class Config:
     hotkey: str = "caps_lock"
     hotkey_mode: Literal["hold", "toggle"] = "hold"
     min_press_ms: int = 300
-    language: str = "de"
-    folder: str = "feedback"
+    language: str = "auto"  # whisper language code like "de" or "en", or "auto" to detect
+    data_dir: str = ".ctxcast"  # clips (and later the status list), inside the project
+    video_fps: int = 30
+    video_max_px: int = 1920  # longest edge of the recorded video
+    frame_max_px: int = 1280  # longest edge of the images Claude looks at (sets token cost)
+    whisper_model: str = "large-v3-turbo"
+    whisper_device: Literal["auto", "cuda", "cpu"] = "auto"
+    sound_volume: int = 30  # start/stop tones, 0 (off) to 100
+
+
+RANGES: dict[str, tuple[int, int]] = {
+    "min_press_ms": (0, 5000),
+    "video_fps": (1, 120),
+    "video_max_px": (64, 8192),
+    "frame_max_px": (64, 8192),
+    "sound_volume": (0, 100),
+}
 
 
 def load_config(project_dir: Path, global_file: Path = GLOBAL_CONFIG) -> Config:
@@ -40,12 +55,15 @@ def read_toml(path: Path) -> dict[str, Any]:
 
 
 def apply(config: Config, values: dict[str, Any], source: Path | str = "<dict>") -> Config:
-    """Return a copy of ``config`` with ``values`` set, after checking names and types."""
+    """Return a copy of ``config`` with ``values`` set, after checking names, types, ranges."""
     types = {f.name: f.type for f in fields(Config)}
     for key, value in values.items():
         if key not in types:
             raise ConfigError(f"{source}: unknown setting '{key}'")
         _check_type(key, value, types[key], source)
+        low, high = RANGES.get(key, (value, value))
+        if not low <= value <= high:
+            raise ConfigError(f"{source}: '{key}' must be between {low} and {high}")
     return replace(config, **values)
 
 

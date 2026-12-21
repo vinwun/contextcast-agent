@@ -44,3 +44,8 @@ def test_invalid_toml_names_the_file(tmp_path: Path) -> None:
     bad = write(tmp_path / "global.toml", "language = \n")
     with pytest.raises(ConfigError, match=r"global\.toml"):
         load_config(tmp_path, global_file=bad)
+
+
+def test_rejects_values_out_of_range() -> None:
+    with pytest.raises(ConfigError, match="between 0 and 100"):
+        apply(Config(), {"sound_volume": 150})
