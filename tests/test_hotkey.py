@@ -1,6 +1,6 @@
 import pytest
 
-from ctxcast.recording.hotkey import Hotkey, key_code
+from ctxcast.recording.hotkey import Hotkey, key_code, usage
 
 
 def test_key_code_names_and_raw_codes() -> None:
@@ -37,3 +37,9 @@ def test_toggle_mode_flips_on_each_press() -> None:
     hotkey.press()
     hotkey.release()
     assert events == ["start", "stop"]
+
+
+def test_usage_names_the_key_and_mode() -> None:
+    assert usage("caps_lock", "hold") == "hold Caps Lock and talk"
+    assert usage("F8", "toggle") == "press F8 to start talking and press it again to stop"
+    assert usage("vk:0x41", "hold") == "hold vk:0x41 and talk"

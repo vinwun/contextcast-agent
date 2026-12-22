@@ -2,48 +2,220 @@
 
 import argparse
 import logging
+import os
 import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
+from typing import IO
 
 import ctxcast
-from ctxcast import inbox
-from ctxcast.config import ConfigError, load_config
-from ctxcast.recording.hotkey import key_code
+from ctxcast import inbox, session
+from ctxcast.config import Config, ConfigError, load_config
+from ctxcast.recording.hotkey import key_code, usage
+
+START_TIMEOUT = 100  # seconds; below the 2 minutes Claude Code gives a command by default
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ctxcast", description=ctxcast.__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser(
+        "setup",
+        help="install the Claude Code plugin (/ctxcast:start, /ctxcast:stop)",
+    )
+    start = commands.add_parser(
+        "start",
+        help="start recording in the background for this Claude Code session",
+        description="Run from Claude Code (the plugin's /ctxcast:start does). Returns once "
+        "the recorder is ready; it stops with 'ctxcast stop', when another recorder starts, "
+        "or when the session ends.",
+    )
+    commands.add_parser("stop", help="stop the running recorder")
     record = commands.add_parser(
         "record",
-        help="record clips with the push-to-talk key",
-        description="Hold the hotkey, show and say what you mean, release. Each clip is "
-        "sent to the Claude Code session that started this command, or printed.",
+        help="record in the foreground (clips are sent to the Claude Code session that "
+        "runs this command, or printed)",
     )
     record.add_argument("--print", action="store_true", help="print messages, do not send them")
-    record.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
-    args = parser.parse_args(argv)
+    for sub in (start, record):
+        sub.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
 
-    _setup_logging()
+    frames = commands.add_parser(
+        "frames",
+        help="extract more frames or crops from a clip",
+        description="Images go to <clip>/frames/more/. Times are seconds from the clip "
+        "start; crop coordinates are pixels of the clip's prepared frames.",
+    )
+    frames.add_argument("clip", type=Path, help="clip folder")
+    frames.add_argument("--at", type=float, nargs="+", default=[], metavar="T", help="times")
+    frames.add_argument("--from", dest="start", type=float, help="range start")
+    frames.add_argument("--to", dest="end", type=float, help="range end")
+    frames.add_argument("--fps", type=float, default=5.0, help="frames per second in a range")
+    frames.add_argument(
+        "--crop", type=int, nargs=4, metavar=("X", "Y", "W", "H"), help="region to cut out"
+    )
+    frames.add_argument(
+        "--scale", type=float, help="image pixels per prepared-frame pixel (enlarges crops)"
+    )
+    frames.add_argument("--sheet", action="store_true", help="all times in one labelled grid")
+    frames.add_argument("--cols", type=int, help="columns of the sheet")
+    frames.add_argument("--max-px", type=int, help="longest edge of each image or sheet")
+
+    args = parser.parse_args(argv)
+    handlers = {
+        "setup": _setup,
+        "start": _start,
+        "stop": _stop,
+        "record": _record,
+        "frames": _frames,
+    }
     try:
-        config = load_config(args.project)
-        key_code(config.hotkey)
-    except (ConfigError, ValueError) as exc:
+        return handlers[args.command](args)
+    except (ConfigError, ValueError, OSError) as exc:
         print(f"ctxcast: {exc}", file=sys.stderr)
         return 2
-    if shutil.which("ffmpeg") is None:
-        print("ctxcast: ffmpeg not found on PATH", file=sys.stderr)
-        return 2
 
+
+def _setup(args: argparse.Namespace) -> int:
+    from ctxcast.install import install
+
+    path = install()
+    print(f"Claude Code plugin installed in {path}")
+    print("Restart Claude Code (or run /reload-plugins), then use /ctxcast:start in a chat.")
+    if shutil.which("ffmpeg") is None:
+        print("Note: ffmpeg is not on the PATH yet; recording needs it.")
+    return 0
+
+
+def _load(project: Path) -> Config:
+    config = load_config(project)
+    key_code(config.hotkey)  # fail now on an unknown key, not in the background
+    if shutil.which("ffmpeg") is None:
+        raise ConfigError("ffmpeg not found on PATH")
+    return config
+
+
+def _record(args: argparse.Namespace) -> int:
+    config = _load(args.project)
+    _setup_logging()
     from ctxcast.recording.recorder import Recorder
 
     send = not args.print and inbox.available()
-    logging.getLogger("ctxcast").info(
-        "clips go to %s", "the Claude Code session" if send else "this terminal"
-    )
-    Recorder(config, args.project, inbox.send if send else _print).run()
+    log = logging.getLogger("ctxcast")
+    log.info("clips go to %s", "the Claude Code session" if send else "this terminal")
+    lease = session.Lease(args.project, usage(config.hotkey, config.hotkey_mode))
+    try:
+        Recorder(config, args.project, inbox.send if send else _print).run(lease)
+    finally:
+        lease.release()
     return 0
+
+
+def _start(args: argparse.Namespace) -> int:
+    if not inbox.available():
+        print(
+            "ctxcast: no Claude Code session to send clips to. Run this from Claude Code "
+            "(/ctxcast:start), or use 'ctxcast record' in a terminal.",
+            file=sys.stderr,
+        )
+        return 2
+    config = _load(args.project)
+    previous = session.running()
+    this_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if previous and previous.ready and previous.session == this_session:
+        print(f"Already recording for this session: {previous.usage}.")
+        return 0
+
+    session.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [sys.executable, "-m", "ctxcast", "record", "--project", str(args.project.resolve())]
+    with session.LOG_FILE.open("wb") as log:
+        proc = _spawn_detached(cmd, log)
+
+    deadline = time.monotonic() + START_TIMEOUT
+    while time.monotonic() < deadline:
+        state = session.read()
+        if state is not None and state.pid == proc.pid and state.ready:
+            if previous and previous.session != this_session:
+                print("(The recorder of another session was stopped.)")
+            how = usage(config.hotkey, config.hotkey_mode)
+            print(f"Recording: {how}. Clips arrive in this session.")
+            return 0
+        if proc.poll() is not None:
+            print("ctxcast: the recorder failed to start:", file=sys.stderr)
+            print(_tail(session.LOG_FILE), file=sys.stderr)
+            return 1
+        time.sleep(0.3)
+    print(f"The recorder is still starting (downloading the speech model?): {session.LOG_FILE}")
+    return 0
+
+
+def _stop(args: argparse.Namespace) -> int:
+    state = session.stop()
+    print("Recorder stopped." if state else "No recorder was running.")
+    return 0
+
+
+def _frames(args: argparse.Namespace) -> int:
+    from ctxcast.recording.frames import Region, more, range_times
+
+    times = list(args.at)
+    if args.start is not None or args.end is not None:
+        if args.start is None or args.end is None or args.end < args.start or args.fps <= 0:
+            raise ValueError("a range needs --from and --to (from <= to) and --fps > 0")
+        times += range_times(args.start, args.end, args.fps)
+    if not times:
+        raise ValueError("give times with --at, or a range with --from and --to")
+    if not (args.clip / "meta.json").is_file():
+        raise ValueError(f"{args.clip} is not a ctxcast clip folder")
+    if shutil.which("ffmpeg") is None:
+        raise ConfigError("ffmpeg not found on PATH")
+
+    if (args.scale is not None and args.scale <= 0) or (args.cols is not None and args.cols < 1):
+        raise ValueError("--scale and --cols must be positive")
+
+    max_px = args.max_px or load_config(Path.cwd()).frame_max_px
+    region = Region(*args.crop) if args.crop else None
+    images = more(args.clip, times, max_px, region, args.scale, args.sheet, args.cols)
+    print("(scale: image pixels per prepared-frame pixel; cursor in prepared-frame pixels)")
+    for image in images:
+        reduced = f", reduced to fit {max_px} px" if image.reduced else ""
+        size = f"{image.width}x{image.height}"
+        if len(image.times) > 1:
+            rows = -(-len(image.times) // image.columns)
+            print(
+                f"{image.path}  {size}  {image.columns}x{rows} cells, scale {image.scale}{reduced}"
+            )
+            print("  times, row by row: " + " ".join(f"{t:.2f}" for t in image.times))
+        else:
+            where = (
+                f"cursor {image.cursor[0]},{image.cursor[1]}" if image.cursor else "cursor hidden"
+            )
+            print(f"{image.path}  {size}  scale {image.scale}{reduced}  {where}")
+    return 0
+
+
+def _spawn_detached(cmd: list[str], log: IO[bytes]) -> subprocess.Popen[bytes]:
+    """Start ``cmd`` so that it outlives the shell Claude Code ran this command in."""
+    io = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": log}
+    if sys.platform != "win32":
+        return subprocess.Popen(cmd, start_new_session=True, **io)
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        return subprocess.Popen(
+            cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **io
+        )
+    except OSError:  # the job of the calling shell does not allow breaking away
+        return subprocess.Popen(cmd, creationflags=flags, **io)
+
+
+def _tail(path: Path, lines: int = 15) -> str:
+    try:
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    except OSError:
+        return f"(no log at {path})"
 
 
 def _setup_logging() -> None:

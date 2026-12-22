@@ -1,0 +1,6 @@
+{
+  "name": "ctxcast",
+  "version": "{version}",
+  "description": "Push-to-talk clips of voice, screen and cursor into Claude Code.",
+  "homepage": "https://github.com/vinwun/contextcast-agent"
+}

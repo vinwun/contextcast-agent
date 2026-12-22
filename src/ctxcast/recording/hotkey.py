@@ -27,6 +27,15 @@ def key_code(name: str) -> int:
     raise ValueError(f"unknown hotkey '{name}', use one of {', '.join(KEYS)} or vk:<code>")
 
 
+def usage(name: str, mode: str) -> str:
+    """How to record, for messages: "hold Caps Lock and talk" or the toggle variant."""
+    name = name.strip().lower()
+    key = name if name.startswith("vk:") else name.replace("_", " ").title()
+    if mode == "toggle":
+        return f"press {key} to start talking and press it again to stop"
+    return f"hold {key} and talk"
+
+
 class Hotkey:
     def __init__(
         self,

@@ -16,8 +16,9 @@ import numpy as np
 from ctxcast.config import Config
 from ctxcast.recording import clip, frames, screen, sound
 from ctxcast.recording.audio import AudioRecorder, align, write_wav
-from ctxcast.recording.hotkey import Hotkey
+from ctxcast.recording.hotkey import Hotkey, usage
 from ctxcast.recording.transcribe import Transcriber
+from ctxcast.session import Lease
 
 log = logging.getLogger(__name__)
 
@@ -95,8 +96,8 @@ class Recorder:
         self._data_dir = project_dir / config.data_dir
         self._deliver = deliver
 
-    def run(self) -> None:
-        """Record clips until Ctrl+C."""
+    def run(self, lease: Lease) -> None:
+        """Record clips until Ctrl+C or until ``lease`` is lost."""
         from ctxcast.recording import win32
 
         win32.set_dpi_aware()
@@ -115,13 +116,14 @@ class Recorder:
         self._encoder = screen.pick_encoder()
         clip.ensure_data_dir(self._data_dir)
         hotkey.start()
-        log.info("ready: hold %s and talk (Ctrl+C to quit)", config.hotkey)
+        lease.ready()
+        log.info("ready: %s", usage(config.hotkey, config.hotkey_mode))
 
         capture: Capture | None = None
         finishing: list[threading.Thread] = []
         with ThreadPoolExecutor(max_workers=1) as processing:
             try:
-                while True:
+                while (reason := lease.lost()) is None:
                     try:
                         kind, at = events.get(timeout=0.5)
                     except queue.Empty:
@@ -146,6 +148,7 @@ class Recorder:
                         finishing.append(finisher)
                         capture = None
                         win32.play(sound.tone(*sound.STOP, config.sound_volume))
+                log.info("stopping: %s", reason)
             except KeyboardInterrupt:
                 log.info("stopping")
             finally:
@@ -154,6 +157,7 @@ class Recorder:
                     shutil.rmtree(capture.stop(time.perf_counter()).folder, ignore_errors=True)
                 for finisher in finishing:
                     finisher.join()
+        lease.release()  # only after the last clip is delivered
 
     def _finish(self, capture: Capture, released_at: float, processing: ThreadPoolExecutor) -> None:
         raw = capture.stop(released_at)
@@ -194,7 +198,7 @@ class Recorder:
         times = clip.frame_times(duration, segments)
         shots = [(t, clip.frame_name(t)) for t in times]
         written = set(
-            frames.extract(folder / "clip.mp4", shots, folder / "frames", config.frame_max_px)
+            frames.prepared(folder / "clip.mp4", shots, folder / "frames", config.frame_max_px)
         )
         frame_list = [
             clip.Frame(t, name, clip.scale_point(clip.cursor_at(cursor, t), factor))
