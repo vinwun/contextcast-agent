@@ -1,6 +1,7 @@
 ---
 name: clips
 description: How to read ctxcast clips, messages that start with "[ctxcast clip": the user's spoken feedback with screen frames and cursor positions, and how to get more frames or zoomed crops from the clip's video.
+user-invocable: false
 ---
 
 # ctxcast clips

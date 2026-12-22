@@ -1,0 +1,25 @@
+import subprocess
+from pathlib import Path
+
+from ctxcast.cli import ignore_agent_worktrees
+
+
+def test_agent_worktrees_are_ignored(tmp_path: Path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "sub").mkdir()
+    ignore_agent_worktrees(tmp_path / "sub")  # project inside the repository
+    worktree = tmp_path / ".claude" / "worktrees" / "agent-1"
+    worktree.mkdir()
+    (worktree / "file.txt").write_text("x")
+    status = subprocess.run(
+        ["git", "-C", str(tmp_path), "status", "--porcelain", "--untracked-files=all"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert status == ""
+
+
+def test_no_repository_is_fine(tmp_path: Path):
+    ignore_agent_worktrees(tmp_path)
+    assert not (tmp_path / ".claude").exists()

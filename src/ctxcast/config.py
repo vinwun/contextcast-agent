@@ -9,6 +9,10 @@ GLOBAL_CONFIG = Path.home() / ".claude" / "ctxcast" / "config.toml"
 PROJECT_CONFIG = Path(".claude") / "ctxcast.toml"
 
 
+Model = Literal["haiku", "sonnet", "opus", "fable"]
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
 class ConfigError(ValueError):
     """A config file has an unknown key or a value of the wrong type or range."""
 
@@ -26,6 +30,14 @@ class Config:
     whisper_model: str = "large-v3-turbo"
     whisper_device: Literal["auto", "cuda", "cpu"] = "auto"
     sound_volume: int = 30  # start/stop tones, 0 (off) to 100
+    # range the triage picks from when it hands work to agents
+    agent_model_min: Model = "sonnet"
+    agent_model_max: Model = "opus"
+    agent_effort_min: Effort = "medium"
+    agent_effort_max: Effort = "high"
+    max_agents: int = 0  # agents working at the same time, 0 = no limit
+    # true: the triage commits each item the user accepts; false: it leaves them uncommitted
+    commit_accepted: bool = True
 
 
 RANGES: dict[str, tuple[int, int]] = {
@@ -34,6 +46,7 @@ RANGES: dict[str, tuple[int, int]] = {
     "video_max_px": (64, 8192),
     "frame_max_px": (64, 8192),
     "sound_volume": (0, 100),
+    "max_agents": (0, 100),
 }
 
 

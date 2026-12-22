@@ -114,6 +114,25 @@ def _record(args: argparse.Namespace) -> int:
     return 0
 
 
+def ignore_agent_worktrees(project: Path) -> None:
+    """Keep the triage's agent worktrees (Claude Code puts them in .claude/worktrees/ of
+    the repository) out of git status, without touching the project's own .gitignore."""
+    try:
+        top = subprocess.run(
+            ["git", "-C", str(project), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return  # no git, or not a repository
+    ignore = Path(top) / ".claude" / "worktrees" / ".gitignore"
+    if not ignore.exists():
+        ignore.parent.mkdir(parents=True, exist_ok=True)
+        ignore.write_text("*\n", encoding="utf-8")
+
+
 def _start(args: argparse.Namespace) -> int:
     if not inbox.available():
         print(
@@ -123,11 +142,12 @@ def _start(args: argparse.Namespace) -> int:
         )
         return 2
     config = _load(args.project)
+    ignore_agent_worktrees(args.project)
     previous = session.running()
     this_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if previous and previous.ready and previous.session == this_session:
         print(f"Already recording for this session: {previous.usage}.")
-        print(f"Data folder: {(args.project / config.data_dir).resolve()}")
+        _print_details(config, args.project)
         return 0
 
     session.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -143,7 +163,7 @@ def _start(args: argparse.Namespace) -> int:
                 print("(The recorder of another session was stopped.)")
             how = usage(config.hotkey, config.hotkey_mode)
             print(f"Recording: {how}. Clips arrive in this session.")
-            print(f"Data folder: {(args.project / config.data_dir).resolve()}")
+            _print_details(config, args.project)
             return 0
         if proc.poll() is not None:
             print("ctxcast: the recorder failed to start:", file=sys.stderr)
@@ -152,6 +172,19 @@ def _start(args: argparse.Namespace) -> int:
         time.sleep(0.3)
     print(f"The recorder is still starting (downloading the speech model?): {session.LOG_FILE}")
     return 0
+
+
+def _print_details(config: Config, project: Path) -> None:
+    """What the triage needs to know besides how to record."""
+    print(f"Data folder: {(project / config.data_dir).resolve()}")
+    low = f"{config.agent_model_min}/{config.agent_effort_min}"
+    high = f"{config.agent_model_max}/{config.agent_effort_max}"
+    limit = f"at most {config.max_agents} at once" if config.max_agents else "no limit"
+    print(f"Agents (model/effort): from {low} to {high}, {limit}")
+    if config.commit_accepted:
+        print("Accepted items: committed one by one")
+    else:
+        print("Accepted items: left uncommitted, the user commits them")
 
 
 def _stop(args: argparse.Namespace) -> int:

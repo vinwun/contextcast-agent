@@ -49,3 +49,18 @@ def test_invalid_toml_names_the_file(tmp_path: Path) -> None:
 def test_rejects_values_out_of_range() -> None:
     with pytest.raises(ConfigError, match="between 0 and 100"):
         apply(Config(), {"sound_volume": 150})
+
+
+def test_agent_range_accepts_known_models_only():
+    config = apply(Config(), {"agent_model_max": "fable", "agent_effort_min": "low"})
+    assert (config.agent_model_max, config.agent_effort_min) == ("fable", "low")
+    with pytest.raises(ConfigError):
+        apply(Config(), {"agent_model_min": "gpt"})
+    with pytest.raises(ConfigError):
+        apply(Config(), {"agent_effort_max": "huge"})
+
+
+def test_commit_accepted_must_be_bool():
+    assert apply(Config(), {"commit_accepted": False}).commit_accepted is False
+    with pytest.raises(ConfigError):
+        apply(Config(), {"commit_accepted": "no"})

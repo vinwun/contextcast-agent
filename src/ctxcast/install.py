@@ -21,18 +21,25 @@ def command() -> str:
 
 def install(target: Path = PLUGIN_DIR) -> Path:
     """Write the plugin to ``target``, replacing an earlier version."""
-    values = {"{ctxcast}": command(), "{version}": version("contextcast-agent")}
-    if target.exists():
-        manifest = target / ".claude-plugin" / "plugin.json"
-        if '"name": "ctxcast"' not in (manifest.read_text("utf-8") if manifest.is_file() else ""):
-            raise FileExistsError(f"{target} exists and is not the ctxcast plugin")
-        shutil.rmtree(target)
+    values = {
+        "{ctxcast}": command(),
+        "{version}": version("contextcast-agent"),
+        "{clips_skill}": (target / "skills" / "clips" / "SKILL.md").as_posix(),
+    }
+    files = {}  # read everything first, so a bad template leaves the old copy in place
     for source in TEMPLATES.rglob("*"):
         if source.is_file():
             text = source.read_text(encoding="utf-8")
             for key, value in values.items():
                 text = text.replace(key, value)
-            out = target / source.relative_to(TEMPLATES)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(text, encoding="utf-8")
+            files[source.relative_to(TEMPLATES)] = text
+    if target.exists():
+        manifest = target / ".claude-plugin" / "plugin.json"
+        if '"name": "ctxcast"' not in (manifest.read_text("utf-8") if manifest.is_file() else ""):
+            raise FileExistsError(f"{target} exists and is not the ctxcast plugin")
+        shutil.rmtree(target)
+    for relative, text in files.items():
+        out = target / relative
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
     return target
