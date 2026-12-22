@@ -17,7 +17,7 @@ def test_defaults_without_files(tmp_path: Path) -> None:
 
 def test_project_overrides_global(tmp_path: Path) -> None:
     global_file = write(tmp_path / "global.toml", 'language = "en"\nmin_press_ms = 200\n')
-    write(tmp_path / PROJECT_CONFIG, 'language = "fr"\n')
+    write(tmp_path / ".ctxcast" / PROJECT_CONFIG, 'language = "fr"\n')
 
     config = load_config(tmp_path, global_file=global_file)
 
@@ -64,3 +64,13 @@ def test_commit_accepted_must_be_bool():
     assert apply(Config(), {"commit_accepted": False}).commit_accepted is False
     with pytest.raises(ConfigError):
         apply(Config(), {"commit_accepted": "no"})
+
+
+def test_project_file_follows_data_dir_and_cannot_move_it(tmp_path: Path) -> None:
+    global_file = write(tmp_path / "global.toml", 'data_dir = "feedback"\n')
+    write(tmp_path / "feedback" / PROJECT_CONFIG, "commit_accepted = false\n")
+    assert load_config(tmp_path, global_file=global_file).commit_accepted is False
+
+    write(tmp_path / "feedback" / PROJECT_CONFIG, 'data_dir = "other"\n')
+    with pytest.raises(ConfigError, match="data_dir"):
+        load_config(tmp_path, global_file=global_file)

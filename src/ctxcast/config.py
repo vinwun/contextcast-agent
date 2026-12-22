@@ -1,4 +1,7 @@
-"""Settings: built-in defaults, overridden by a global file, overridden by a project file."""
+"""Settings: built-in defaults, overridden by a global file, overridden by a project file.
+
+The project file lives in the project's data folder (``.ctxcast/config.toml``), which git
+ignores, so personal settings never end up in the repository."""
 
 import tomllib
 from dataclasses import dataclass, fields, replace
@@ -6,7 +9,7 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 GLOBAL_CONFIG = Path.home() / ".claude" / "ctxcast" / "config.toml"
-PROJECT_CONFIG = Path(".claude") / "ctxcast.toml"
+PROJECT_CONFIG = "config.toml"  # inside the data folder
 
 
 Model = Literal["haiku", "sonnet", "opus", "fable"]
@@ -23,7 +26,7 @@ class Config:
     hotkey_mode: Literal["hold", "toggle"] = "hold"
     min_press_ms: int = 300
     language: str = "auto"  # whisper language code like "de" or "en", or "auto" to detect
-    data_dir: str = ".ctxcast"  # clips (and later the status list), inside the project
+    data_dir: str = ".ctxcast"  # clips, status list, project settings; global setting only
     video_fps: int = 30
     video_max_px: int = 1920  # longest edge of the recorded video
     frame_max_px: int = 1280  # longest edge of the images Claude looks at (sets token cost)
@@ -53,9 +56,14 @@ RANGES: dict[str, tuple[int, int]] = {
 def load_config(project_dir: Path, global_file: Path = GLOBAL_CONFIG) -> Config:
     """Merge the global file and the project's file (both optional) over the defaults."""
     config = Config()
-    for path in (global_file, project_dir / PROJECT_CONFIG):
-        if path.is_file():
-            config = apply(config, read_toml(path), source=path)
+    if global_file.is_file():
+        config = apply(config, read_toml(global_file), source=global_file)
+    project_file = project_dir / config.data_dir / PROJECT_CONFIG
+    if project_file.is_file():
+        values = read_toml(project_file)
+        if "data_dir" in values:
+            raise ConfigError(f"{project_file}: set 'data_dir' in {global_file} instead")
+        config = apply(config, values, source=project_file)
     return config
 
 

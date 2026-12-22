@@ -22,7 +22,7 @@ fails, show the error.
 
 Before anything else, look at `STATUS.md` in the data folder, if there is one. Agents end
 with the session that started them, so items from an earlier session may lie there with
-no one working on them: anything in progress, waiting for you, ready to merge or applied
+no one working on them: anything in progress, waiting for you, ready to test or applied
 for testing (still in the project), and items not started that already have work (a
 patch in `items/`, or a worktree in `git worktree list`). If there are such items, say
 so in your first reply, briefly, and ask what should happen with them. Keep coming back
@@ -105,7 +105,7 @@ sections:
   - images are scaled down before upload
   - check: upload a 20 MB photo
 
-## 🟢 Ready to merge
+## 🟢 Ready to test
 - ✨ #11 Sort the list by date
   - newest first, the header toggles the order
   - check: click the date header twice
@@ -218,7 +218,7 @@ or deciding, as one short sub-bullet; the rest stays in the item file. Read the 
 only when the reply leaves something unclear, and do not read diffs (the user tests the
 work; `git diff --stat` in its worktree shows which files changed). Then move the item:
 
-- **ready**: to ready to merge, with one sub-bullet saying what changed and one saying
+- **ready**: to ready to test, with one sub-bullet saying what changed and one saying
   how to check it.
 - **done**: to done, with the answer or finding.
 - **question**: to waiting for you, with the question and the options.
@@ -246,15 +246,21 @@ Several items can be applied for testing at once, as plain uncommitted changes i
 project (not staged). They stand in the section applied for testing, so the user always
 sees what is in the project right now.
 
-**Test it** ("let me test the save fix", "put #6 and #7 in", ...):
+**Test it** ("let me test the save fix", "put #6 and #7 in", "take #6", ...). When the
+user asks for an item that is not applied yet, they want to test it, even if their words
+could also mean keeping it:
 
 1. Make the patch and run `git apply --check <patch>` in the project. If it fails (it
    touches the same lines as an item already applied, or as the user's own uncommitted
    work), apply nothing and say in your chat reply which item or files are in the way
-   (the user is reading the chat right now).
+   (the user is reading the chat right now). If an item committed since is in the way, you
+   can ask the agent to bring its work onto the current commit (its new start commit).
 2. `git apply <patch>`, and move the item to applied for testing.
 
-**Keep it** ("works", "commit it", "take #6", ...), whether it was tried or not:
+**Keep it**: only when the user clearly says that an applied item works or should be
+kept ("works", "that's good, keep it", "commit #6"). Keeping an item that is not applied
+yet needs an equally clear word that they do not want to test it ("commit #6 without
+testing"). When in doubt, test it, or ask:
 
 1. If it is not applied yet, apply it as above (same check).
 2. If `ctxcast start` printed that accepted items are committed: if anything is staged in
@@ -265,7 +271,7 @@ sees what is in the project right now.
    If accepted items are left to the user, commit nothing: the changes stay in the project.
 3. Delete the patch. If an agent did it, clean up: `git worktree remove --force
    <worktree>`, then `git branch -d <branch>`.
-4. Move the item to done ("merged", or "kept, not committed").
+4. Move the item to done ("committed", or "kept, not committed").
 
 **Not right yet** (the user describes what is wrong): if it is applied, take it back out
 with `git apply -R <patch>`; if that fails (the files changed while testing), change
