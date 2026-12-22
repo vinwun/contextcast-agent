@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
 
     commands.add_parser(
         "setup",
-        help="install the Claude Code plugin (/ctxcast:start, /ctxcast:stop)",
+        help="install the Claude Code plugin (/ctxcast:start, /ctxcast:triage, /ctxcast:stop)",
     )
     start = commands.add_parser(
         "start",
@@ -127,6 +127,7 @@ def _start(args: argparse.Namespace) -> int:
     this_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if previous and previous.ready and previous.session == this_session:
         print(f"Already recording for this session: {previous.usage}.")
+        print(f"Data folder: {(args.project / config.data_dir).resolve()}")
         return 0
 
     session.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -142,6 +143,7 @@ def _start(args: argparse.Namespace) -> int:
                 print("(The recorder of another session was stopped.)")
             how = usage(config.hotkey, config.hotkey_mode)
             print(f"Recording: {how}. Clips arrive in this session.")
+            print(f"Data folder: {(args.project / config.data_dir).resolve()}")
             return 0
         if proc.poll() is not None:
             print("ctxcast: the recorder failed to start:", file=sys.stderr)
