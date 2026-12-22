@@ -6,7 +6,7 @@ All times are seconds on the video's timeline (0 = first video frame).
 import json
 import math
 from bisect import bisect_left
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -135,8 +135,22 @@ def scale_point(point: Point | None, factor: float) -> Point | None:
 
 
 def write_transcript(folder: Path, segments: list[Segment], language: str) -> None:
-    data = {"language": language, "segments": [_rounded(asdict(s)) for s in segments]}
-    _write_json(folder / "transcript.json", data)
+    """One line per sentence, words as [start, end, text]: compact to read."""
+    lines = [
+        json.dumps(
+            {
+                "start": round(s.start, 2),
+                "end": round(s.end, 2),
+                "text": s.text,
+                "words": [[round(w.start, 2), round(w.end, 2), w.text] for w in s.words],
+            },
+            ensure_ascii=False,
+        )
+        for s in segments
+    ]
+    body = ",\n  ".join(lines)
+    text = f'{{\n"language": {json.dumps(language)},\n"segments": [\n  {body}\n]\n}}\n'
+    (folder / "transcript.json").write_text(text, encoding="utf-8")
 
 
 def write_meta(folder: Path, meta: dict[str, Any]) -> None:

@@ -112,7 +112,14 @@ def test_write_transcript_keeps_words(tmp_path: Path) -> None:
     data = json.loads((tmp_path / "transcript.json").read_text(encoding="utf-8"))
     assert data["language"] == "de"
     assert data["segments"][0]["start"] == 2.1
-    assert data["segments"][0]["words"] == [{"start": 2.1, "end": 4.67, "text": "Hallo."}]
+    assert data["segments"][0]["words"] == [[2.1, 4.67, "Hallo."]]
+
+
+def test_write_transcript_has_one_line_per_sentence(tmp_path: Path) -> None:
+    write_transcript(tmp_path, [sentence(0.0, 1.0, "Eins."), sentence(1.0, 2.0, "Zwei.")], "de")
+    lines = (tmp_path / "transcript.json").read_text(encoding="utf-8").splitlines()
+    assert sum('"text"' in line for line in lines) == 2
+    assert len(lines) == 7
 
 
 def test_data_dir_ignores_itself(tmp_path: Path) -> None:
