@@ -21,8 +21,8 @@ transcript:
     1.0-  3.1  Okay, this button here.
     3.2-  5.6  It should be bigger.
 frames:
-  00.0.jpg  cursor 828,644
-  02.0.jpg  cursor hidden
+  frames/00.0.jpg  cursor 828,644
+  frames/02.0.jpg  cursor hidden
 ```
 
 - Times are seconds from the start of the clip, the same for speech and video.
@@ -50,6 +50,10 @@ The folder also holds:
   the detected language.
 - `meta.json`: monitor and video size, and the cursor track at video frame rate (in
   screen pixels; multiply by `frame_scale` for frame pixels).
+
+Clip folders sit in ctxcast's data folder in the project (normally `.ctxcast/`). It has
+its own `.gitignore`, so git ignores it already: do not add it to the project's
+`.gitignore`.
 
 ## More frames
 

@@ -165,7 +165,7 @@ def build_message(
     lines.append("frames:")
     for f in frames:
         cursor = f"cursor {f.cursor[0]},{f.cursor[1]}" if f.cursor else "cursor hidden"
-        lines.append(f"  {f.name}  {cursor}")
+        lines.append(f"  frames/{f.name}  {cursor}")
     return "\n".join(lines)
 
 

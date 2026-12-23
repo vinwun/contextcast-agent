@@ -20,6 +20,9 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 WH_KEYBOARD_LL = 13
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x100, 0x101, 0x104, 0x105
 WM_QUIT = 0x12
+WM_TIMER = 0x113
+VK_CAPITAL = 0x14
+KEYEVENTF_KEYUP = 0x2
 LLKHF_INJECTED = 0x10
 CURSOR_SHOWING = 0x1
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
@@ -52,6 +55,12 @@ user32.SetWindowsHookExW.restype = wintypes.HHOOK
 user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
 user32.CallNextHookEx.restype = LRESULT
 user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+user32.SetTimer.restype = ctypes.c_size_t
+user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
+user32.GetKeyState.argtypes = [ctypes.c_int]
+user32.GetKeyState.restype = ctypes.c_short
+user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
 user32.GetMessageW.argtypes = [
     ctypes.POINTER(wintypes.MSG),
     wintypes.HWND,
@@ -179,8 +188,14 @@ class KeyHook:
     """Swallows one key system-wide and reports its press and release.
 
     Key repeat while held is filtered out. The callbacks run on the hook thread and must
-    return quickly, or Windows silently removes the hook.
+    return quickly. Windows silently removes a hook that does not answer in time (when the
+    whole computer hangs, say), and the key then does its usual thing again; so the hook
+    is installed anew every few seconds, and a lost one is replaced soon. When the key is
+    Caps Lock, the lock is switched off at the start, at each renewal and at the end, so
+    it cannot stay on after a lost hook.
     """
+
+    RENEW_MS = 5000
 
     def __init__(self, vk: int, on_down: Callable[[], None], on_up: Callable[[], None]) -> None:
         self._vk = vk
@@ -214,10 +229,29 @@ class KeyHook:
             self._ready.set()
             return
         self._ready.set()
+        self._caps_off()
+        timer = user32.SetTimer(None, 0, self.RENEW_MS, None)
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            pass
+            if msg.message == WM_TIMER:
+                # the new hook first, so no key slips through while switching
+                new = user32.SetWindowsHookExW(
+                    WH_KEYBOARD_LL, callback, kernel32.GetModuleHandleW(None), 0
+                )
+                if new:
+                    user32.UnhookWindowsHookEx(hook)
+                    hook = new
+                self._caps_off()
+        user32.KillTimer(None, timer)
         user32.UnhookWindowsHookEx(hook)
+        self._caps_off()
+
+    def _caps_off(self) -> None:
+        """Switch Caps Lock off if it is the key and on (the hook lets the press through:
+        it is injected)."""
+        if self._vk == VK_CAPITAL and user32.GetKeyState(VK_CAPITAL) & 1:
+            user32.keybd_event(VK_CAPITAL, 0x3A, 0, 0)
+            user32.keybd_event(VK_CAPITAL, 0x3A, KEYEVENTF_KEYUP, 0)
 
     def _on_key(self, code: int, wparam: int, lparam: int) -> int:
         if code == 0:

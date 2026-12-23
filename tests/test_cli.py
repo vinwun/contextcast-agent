@@ -23,3 +23,16 @@ def test_agent_worktrees_are_ignored(tmp_path: Path):
 def test_no_repository_is_fine(tmp_path: Path):
     ignore_agent_worktrees(tmp_path)
     assert not (tmp_path / ".claude").exists()
+
+
+def test_own_takes_the_number_first(tmp_path: Path, capsys):
+    from ctxcast.cli import main
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "a.txt").write_text("x\n")
+    run = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*run, "add", "a.txt"], check=True)
+    subprocess.run([*run, "commit", "-qm", "base"], check=True)
+    (tmp_path / "a.txt").write_text("y\n")
+    assert main(["own", "3", str(tmp_path / "a.txt"), "--project", str(tmp_path)]) == 0
+    assert capsys.readouterr().out.strip() == "#3 applied for testing: a.txt"

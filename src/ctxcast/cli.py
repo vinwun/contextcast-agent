@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     frames.add_argument("--cols", type=int, help="columns of the sheet")
     frames.add_argument("--max-px", type=int, help="longest edge of each image or sheet")
 
+    _item_commands(commands)
+
     args = parser.parse_args(argv)
     handlers = {
         "setup": _setup,
@@ -72,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         "stop": _stop,
         "record": _record,
         "frames": _frames,
+        **dict.fromkeys(("agent", "base", "own", "test", "keep", "back", "drop"), _item),
     }
     try:
         return handlers[args.command](args)
@@ -88,6 +91,63 @@ def _setup(args: argparse.Namespace) -> int:
     print("Restart Claude Code (or run /reload-plugins), then use /ctxcast:start in a chat.")
     if shutil.which("ffmpeg") is None:
         print("Note: ffmpeg is not on the PATH yet; recording needs it.")
+    return 0
+
+
+def _item_commands(commands: argparse._SubParsersAction) -> None:
+    """The triage's routine: one call for each step with an item's changes."""
+    names = ("agent", "own", "test", "keep", "back", "drop")
+    agent = commands.add_parser(
+        "agent", help="remember an item's agent when it starts (worktree, start commit)"
+    )
+    agent.add_argument("--id", dest="agent_id", help="the agent's id (gives its worktree)")
+    agent.add_argument("--worktree", type=Path, help="the agent's worktree, instead of --id")
+    agent.add_argument("--start", required=True, help="the commit the agent starts from")
+    agent.add_argument("--branch", help="its branch (default: from the worktree's name)")
+    agent.add_argument(
+        "--builds-on", nargs="+", default=[], metavar="N", help="items this one builds on"
+    )
+    commands.add_parser(
+        "base", help="a commit of the project as it is now, for an agent building on items"
+    ).add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
+    commands.add_parser("own", help="record the triage's own change as an item's patch")
+    commands.add_parser("test", help="apply an item's changes for testing, uncommitted")
+    keep = commands.add_parser(
+        "keep", help="keep an item: commit exactly its changes, or leave them (commit_accepted)"
+    )
+    keep.add_argument("-m", dest="messages", action="append", default=[], help="commit message")
+    keep.add_argument(
+        "--commit", action="store_true", help="commit it even if accepted items are not committed"
+    )
+    commands.add_parser("back", help="take an applied item's changes out again")
+    commands.add_parser("drop", help="take it out, keep its patch, remove its worktree")
+    for name in names:  # the number first, as in "ctxcast own 3 src/game.ts"
+        sub = commands.choices[name]
+        sub.add_argument("item", help="item number, e.g. 9")
+        sub.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
+    commands.choices["own"].add_argument("files", type=Path, nargs="+", help="files it changed")
+
+
+def _item(args: argparse.Namespace) -> int:
+    from ctxcast.items import Items, parse_number
+
+    config = load_config(args.project)
+    items = Items(args.project, config.data_dir)
+    if args.command == "base":
+        print(items.base())
+        return 0
+    number = parse_number(args.item)
+    if args.command == "agent":
+        builds_on = [parse_number(n) for n in args.builds_on]
+        print(
+            items.register(number, args.start, args.agent_id, args.worktree, args.branch, builds_on)
+        )
+    elif args.command == "own":
+        print(items.own(number, args.files))
+    elif args.command == "keep":
+        print(items.keep(number, args.messages, config.commit_accepted or args.commit))
+    else:
+        print(getattr(items, args.command)(number))
     return 0
 
 

@@ -101,8 +101,8 @@ def test_build_message() -> None:
             "transcript:",
             "    2.1-  4.7  Der Sprung ist zu hoch.",
             "frames:",
-            "  00.0.jpg  cursor hidden",
-            "  03.4.jpg  cursor 1105,70",
+            "  frames/00.0.jpg  cursor hidden",
+            "  frames/03.4.jpg  cursor 1105,70",
         ]
     )
 
