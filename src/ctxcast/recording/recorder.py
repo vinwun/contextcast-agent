@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from ctxcast.config import Config
-from ctxcast.recording import clip, frames, screen, sound
+from ctxcast.recording import clip, frames, screen, sound, speech
 from ctxcast.recording.audio import AudioRecorder, align, write_wav
 from ctxcast.recording.hotkey import Hotkey, usage
 from ctxcast.recording.transcribe import Transcriber
@@ -95,6 +95,8 @@ class Recorder:
         self._config = config
         self._data_dir = project_dir / config.data_dir
         self._deliver = deliver
+        # language of the last clip, for the voice of the announcements
+        self._language = config.language if config.language != "auto" else "en"
 
     def run(self, lease: Lease) -> None:
         """Record clips until Ctrl+C or until ``lease`` is lost."""
@@ -115,6 +117,18 @@ class Recorder:
         )
         self._encoder = screen.pick_encoder()
         clip.ensure_data_dir(self._data_dir)
+        speaker = None
+        if config.speech_volume:
+            speaker = speech.Speaker(
+                config.speech_engine,
+                config.speech_voice,
+                config.speech_volume,
+                lambda: self._language,
+                win32.system_speech,
+                win32.play_blocking,
+                win32.stop_playing,
+            )
+            speaker.start()
         hotkey.start()
         lease.ready()
         log.info("ready: %s", usage(config.hotkey, config.hotkey_mode))
@@ -137,6 +151,8 @@ class Recorder:
                         capture = Capture(
                             folder, at, monitor, config, self._encoder, win32.cursor_position
                         )
+                        if speaker:
+                            speaker.recording(True)
                         capture.start()
                         win32.play(sound.tone(*sound.START, config.sound_volume))
                     elif kind == "stop" and capture is not None:
@@ -148,11 +164,15 @@ class Recorder:
                         finishing.append(finisher)
                         capture = None
                         win32.play(sound.tone(*sound.STOP, config.sound_volume))
+                        if speaker:
+                            speaker.recording(False)
                 log.info("stopping: %s", reason)
             except KeyboardInterrupt:
                 log.info("stopping")
             finally:
                 hotkey.stop()
+                if speaker:
+                    speaker.close()
                 if capture is not None:
                     shutil.rmtree(capture.stop(time.perf_counter()).folder, ignore_errors=True)
                 for finisher in finishing:
@@ -185,6 +205,7 @@ class Recorder:
             log.info("no speech in clip %s, discarded", folder.name)
             shutil.rmtree(folder, ignore_errors=True)
             return
+        self._language = language or self._language
 
         wav = folder / "audio.wav"
         write_wav(wav, align(raw.audio, audio_offset))

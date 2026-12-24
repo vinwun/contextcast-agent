@@ -35,6 +35,10 @@ def main(argv: list[str] | None = None) -> int:
         "or when the session ends.",
     )
     commands.add_parser("stop", help="stop the running recorder")
+    say = commands.add_parser("say", help="speak a short announcement through the recorder")
+    say.add_argument("text", nargs="+", help="what to say")
+    say.add_argument("--lang", default="", help="language of the text, like de or en")
+    say.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
     record = commands.add_parser(
         "record",
         help="record in the foreground (clips are sent to the Claude Code session that "
@@ -72,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         "setup": _setup,
         "start": _start,
         "stop": _stop,
+        "say": _say,
         "record": _record,
         "frames": _frames,
         **dict.fromkeys(("agent", "base", "own", "test", "keep", "back", "drop"), _item),
@@ -248,11 +253,40 @@ def _print_details(config: Config, project: Path) -> None:
         print("Accepted items: committed one by one")
     else:
         print("Accepted items: left uncommitted, the user commits them")
+    kinds = [
+        kind
+        for kind, on in (
+            ("clips", config.announce_clips),
+            ("actions", config.announce_actions),
+            ("results", config.announce_results),
+            ("problems", config.announce_problems),
+        )
+        if on
+    ]
+    if not config.speech_volume or not kinds:
+        print("Announcements: off")
+    else:
+        print(f"Announcements: {', '.join(kinds)}")
 
 
 def _stop(args: argparse.Namespace) -> int:
     state = session.stop()
     print("Recorder stopped." if state else "No recorder was running.")
+    return 0
+
+
+def _say(args: argparse.Namespace) -> int:
+    from ctxcast.recording import speech
+
+    if not load_config(args.project).speech_volume:
+        print("Announcements are off (speech_volume = 0).")
+        return 0
+    state = session.running()
+    if state is None or not state.ready:
+        print("No recorder is running; nothing said.")
+        return 0
+    speech.enqueue(" ".join(args.text), args.lang.lower())
+    print("Queued.")
     return 0
 
 

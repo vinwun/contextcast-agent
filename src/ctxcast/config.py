@@ -33,6 +33,16 @@ class Config:
     whisper_model: str = "large-v3-turbo"
     whisper_device: Literal["auto", "cuda", "cpu"] = "auto"
     sound_volume: int = 30  # start/stop tones, 0 (off) to 100
+    speech_volume: int = 70  # the triage's spoken announcements, 0 (off) to 100
+    # edge: Microsoft's online voices (natural, the text goes to Microsoft), falling back to
+    # the computer's own voice; system: only the computer's own voice
+    speech_engine: Literal["edge", "system"] = "edge"
+    speech_voice: str = ""  # e.g. "de-DE-ConradNeural"; empty: one for the user's language
+    # what the triage announces; reactions to what the user just said are off by default
+    announce_clips: bool = False  # what was noted from each clip
+    announce_actions: bool = False  # done as asked: applied, kept, taken back, dropped
+    announce_results: bool = True  # an agent finished: ready to test, done, or a question
+    announce_problems: bool = True  # something did not work or needs the user
     # range the triage picks from when it hands work to agents
     agent_model_min: Model = "sonnet"
     agent_model_max: Model = "opus"
@@ -49,6 +59,7 @@ RANGES: dict[str, tuple[int, int]] = {
     "video_max_px": (64, 8192),
     "frame_max_px": (64, 8192),
     "sound_volume": (0, 100),
+    "speech_volume": (0, 100),
     "max_agents": (0, 100),
 }
 

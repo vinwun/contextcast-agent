@@ -1,15 +1,19 @@
-"""Windows APIs via ctypes: low-level keyboard hook, cursor, DPI awareness, sounds.
+"""Windows APIs via ctypes: low-level keyboard hook, cursor, DPI awareness, sounds, voice.
 
 Only import this module on Windows.
 """
 
 import ctypes
 import itertools
+import os
+import subprocess
+import tempfile
 import threading
 import uuid
 import winsound
 from collections.abc import Callable
 from ctypes import wintypes
+from pathlib import Path
 from typing import Any
 
 from ctxcast.recording.screen import Monitor
@@ -182,6 +186,51 @@ def play(wav: bytes) -> None:
         threading.Thread(
             target=winsound.PlaySound, args=(wav, winsound.SND_MEMORY), daemon=True
         ).start()
+
+
+def play_blocking(wav: bytes) -> None:
+    """Play WAV data and return when it ends or another sound stops it."""
+    if wav:
+        winsound.PlaySound(wav, winsound.SND_MEMORY)
+
+
+def stop_playing() -> None:
+    winsound.PlaySound(None, 0)
+
+
+SPEAK_SCRIPT = """
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$culture = $env:CTXCAST_LANGUAGE
+$voice = $s.GetInstalledVoices() | Where-Object {
+    $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $culture
+} | Select-Object -First 1
+if ($voice) { $s.SelectVoice($voice.VoiceInfo.Name) }
+$s.SetOutputToWaveFile($env:CTXCAST_WAV)
+$s.Speak($env:CTXCAST_TEXT)
+$s.Dispose()
+"""
+
+
+def system_speech(text: str, language: str) -> bytes:
+    """WAV data from the Windows voice for ``language`` (the default voice if none)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "speech.wav"
+        env = {
+            **os.environ,
+            "CTXCAST_TEXT": text,  # passed outside the script: no quoting problems
+            "CTXCAST_LANGUAGE": language,
+            "CTXCAST_WAV": str(wav),
+        }
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", SPEAK_SCRIPT],
+            env=env,
+            capture_output=True,
+            check=True,
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return wav.read_bytes()
 
 
 class KeyHook:

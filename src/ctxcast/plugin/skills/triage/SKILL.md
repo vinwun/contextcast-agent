@@ -14,8 +14,8 @@ recorder by running, in the project folder:
 ```
 
 (In PowerShell, put `&` in front.) It waits until the recorder is ready and prints how to
-record, the data folder, the settings for agents and whether accepted items are
-committed. Tell the user in one short sentence, in their language, how to record. If it
+record, the data folder, the settings for agents, whether accepted items are committed
+and whether announcements are on. Tell the user in one short sentence, in their language, how to record. If it
 fails, show the error.
 
 ## Left from an earlier session
@@ -61,9 +61,38 @@ has to last a long session: keep its context small.
    `STATUS.md`, straight into the section where it goes (see below). Work from the
    transcript; look at a frame only when you cannot tell from the words what is meant.
    One clip can contain several points: make one item per point.
-2. **Reply in one line** in the user's language, e.g. "#7 and #8 recorded."
+2. **Reply in one line** in the user's language, e.g. "#7 and #8 recorded." (and announce
+   it, if clips are announced).
 3. **Only then** do what the items need: hand clear tasks to agents, answer quick
    questions, look closer at a frame. Update `STATUS.md` as things change.
+
+## Announcements
+
+If `ctxcast start` listed announcements, the user hears short spoken messages while
+testing, so they need not look at the chat. Speak with
+
+```
+{ctxcast} say --lang <code> "<text>"
+```
+
+in the user's language, giving its code (`de`, `en`, ...) so the voice fits, also before
+the first clip. It returns at once; the recorder speaks, and stops when the user
+records again. Announce only the kinds it listed:
+
+- **clips**: what you understood from each clip, by name ("Noted: red oak leaves, and
+  bluer rocks."); for a clip that is no item, "Okay, not noted."
+- **actions**: what you did as the user asked: "Red oak leaves applied for testing." /
+  "Birch committed."
+- **results**: an agent finished: "Red oak leaves: ready to test." / "Question about the
+  rocks."
+- **problems**: something did not work or needs the user: a refused test or keep, a
+  failed agent, a decision you cannot make. "Rocks can't be applied, they clash with the
+  birch."
+
+Name items by a few words, not by number (numbers are hard to follow by ear). One short
+sentence, no paths, code or markup; several things at the same moment go in one
+announcement. If the user says to stop or resume announcements, do so for the rest of
+the session.
 
 ## What becomes an item
 
@@ -139,10 +168,13 @@ sections:
 
 One bullet per item: kind symbol, number, short title. Indented sub-bullets only for what
 the user should see at a glance: what they need to decide (the options, each with its main
-drawback), a short answer, what changed. Keep them few and short; details and background
-go in the item file. No closing line like "Which do you want?": the section says it.
-Numbers count up across the whole list and are never reused. Move an item to another
-section when its state changes.
+drawback), a short answer, what changed. The user glances at this list between tests, so
+keep it as short as the example above: usually one or two sub-bullets, rarely more than
+three, each a short fragment on one line rather than a sentence. Details and background go
+in the item file.
+No closing line like "Which do you want?": the section says it. Numbers count up across
+the whole list and are never reused. Move an item to another section when its state
+changes.
 
 ## Item files
 
@@ -229,8 +261,9 @@ Finally append a result section to the item file, in its language (heading inclu
 what you found, what you changed (files) and how the user can check it; or the answer; or
 the question with the options and their drawbacks.
 Reply starting with "ready" (changes made), "done" (nothing to change) or "question",
-followed by the sub-bullets for the user's status list, in the user's language: what
-changed and how to check it; or the answer; or the options, each with its main drawback.
+followed by the sub-bullets for the user's status list, in the user's language, few and
+each a short fragment on one line (the details are in the result section): what changed
+and how to check it; or the answer; or the options, each with its main drawback.
 Then say plainly what does not work yet, what you could not check, and any drawback. If you get a follow-up later (an answer, or what was
 wrong when the user tried your changes), go on in the same worktree and update the
 result section.
@@ -288,7 +321,7 @@ sees what is in the project right now. If the project needs a build step before 
 **Test it** ("let me test the save fix", "put #6 and #7 in", "take #6", ...). When the
 user asks for an item that is not applied yet, they want to test it, even if their words
 could also mean keeping it. Run `test`, move the item to applied for testing. If it is
-refused, say why in your chat reply (the user is reading the chat right now). If a
+refused, say why in your chat reply (and announce it, if problems are announced). If a
 commit since is in the way, you can ask the agent to bring its work onto the current
 commit (then register its new start with `agent`).
 
