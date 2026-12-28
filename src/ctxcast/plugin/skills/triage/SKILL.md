@@ -178,6 +178,21 @@ No closing line like "Which do you want?": the section says it. Numbers count up
 the whole list and are never reused. Move an item to another section when its state
 changes.
 
+Add and move items with one command each; it puts the item first in its section, creates
+the list or a section when needed and leaves the rest of the file as it is, so there is no
+need to read the file back:
+
+```
+{ctxcast} status <n> <section> --heading "<heading>" [--title "<kind> <title>"] [-s "<sub-bullet>" ...] [--no-subs]
+```
+
+`<section>` is `applied`, `ready`, `waiting`, `progress`, `later` (not started) or `done`.
+Always give `--heading`: that section's heading in the user's language, without the
+symbol (it is used only when the section is new). A new item needs `--title`, its kind
+symbol first; for an item in the list it renames it. `-s` replaces the sub-bullets (once
+for each), `--no-subs` removes them, and without either they stay. Edit the file by hand
+only for anything else, such as taking an item out of the list.
+
 ## Item files
 
 Every item not done right away also gets `items/009.md` (three digits, its number),

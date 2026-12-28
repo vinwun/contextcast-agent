@@ -21,6 +21,9 @@ START_TIMEOUT = 100  # seconds; below the 2 minutes Claude Code gives a command 
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # item titles and symbols, also on Windows
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(prog="ctxcast", description=ctxcast.__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -77,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     frames.add_argument("--max-px", type=int, help="longest edge of each image or sheet")
 
     _item_commands(commands)
+    _status_command(commands)
 
     args = parser.parse_args(argv)
     handlers = {
@@ -85,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         "stop": _stop,
         "say": _say,
         "clean": _clean,
+        "status": _status,
         "record": _record,
         "frames": _frames,
         **dict.fromkeys(("agent", "base", "worktree", "test", "keep", "back", "drop"), _item),
@@ -139,6 +144,39 @@ def _item_commands(commands: argparse._SubParsersAction) -> None:
         commands.choices[name].add_argument(
             "--builds-on", nargs="+", default=[], metavar="N", help="items this one builds on"
         )
+
+
+def _status_command(commands: argparse._SubParsersAction) -> None:
+    from ctxcast.status import SECTIONS
+
+    status = commands.add_parser(
+        "status",
+        help="put an item first into a section of STATUS.md (moves it, or adds it)",
+        description="Keeps the other sub-bullets and the title unless given. The section's "
+        "heading is needed only when the list has no such section yet.",
+    )
+    status.add_argument("item", help="item number, e.g. 9")
+    status.add_argument("section", choices=list(SECTIONS), help="where it goes")
+    status.add_argument("--title", help='for a new item or a new title: "✨ Sort by date"')
+    status.add_argument(
+        "-s", dest="subs", action="append", help="a sub-bullet (replaces the old ones)"
+    )
+    status.add_argument("--no-subs", action="store_true", help="remove its sub-bullets")
+    status.add_argument("--heading", help="the section's heading in the user's language")
+    status.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
+
+
+def _status(args: argparse.Namespace) -> int:
+    from ctxcast.items import parse_number
+    from ctxcast.status import put
+
+    if args.subs and args.no_subs:
+        raise ValueError("give -s or --no-subs, not both")
+    config = load_config(args.project)
+    file = args.project / config.data_dir / "STATUS.md"
+    subs = [] if args.no_subs else args.subs
+    print(put(file, parse_number(args.item), args.section, args.title, subs, args.heading))
+    return 0
 
 
 def _item(args: argparse.Namespace) -> int:
