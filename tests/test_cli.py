@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from ctxcast.cli import ignore_agent_worktrees
 
 
@@ -37,3 +39,19 @@ def test_worktree_prints_where_to_change_the_files(tmp_path: Path, capsys):
     folder = (tmp_path / ".claude" / "worktrees" / "item-003").resolve()
     assert capsys.readouterr().out.strip() == f"#3: change the files under {folder}"
     assert (folder / "a.txt").exists()
+
+
+def test_git_note_says_what_keeps_agents_from_starting(tmp_path: Path):
+    from ctxcast.cli import git_note
+    from ctxcast.items import ItemError, Items
+
+    assert "not a repository" in (git_note(tmp_path) or "")
+    with pytest.raises(ItemError, match="not a git repository"):
+        Items(tmp_path, ".ctxcast")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert "no commit yet" in (git_note(tmp_path) or "")
+    with pytest.raises(ItemError, match="no commit yet"):
+        Items(tmp_path, ".ctxcast").base()
+    run = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*run, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+    assert git_note(tmp_path) is None

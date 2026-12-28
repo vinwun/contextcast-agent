@@ -22,6 +22,9 @@ IDENTITY = {"GIT_AUTHOR_NAME": "ctxcast", "GIT_AUTHOR_EMAIL": "ctxcast@localhost
 IDENTITY |= {"GIT_COMMITTER_NAME": "ctxcast", "GIT_COMMITTER_EMAIL": "ctxcast@localhost"}
 
 
+NO_COMMIT = "agents and own worktrees need a first commit (ask the user first)"
+
+
 class ItemError(ValueError):
     """A step that cannot be done; the message says why, for the triage to pass on."""
 
@@ -51,7 +54,10 @@ class State:
 
 class Items:
     def __init__(self, project: Path, data_dir: str) -> None:
-        self.top = Path(self._run_ok(project, "rev-parse", "--show-toplevel").decode().strip())
+        top = self._run(project, "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            raise ItemError(f"{project} is not a git repository: {NO_COMMIT}")
+        self.top = Path(top.stdout.decode().strip())
         self.folder = (project / data_dir / "items").resolve()
 
     # -- commands ---------------------------------------------------------------------
@@ -383,6 +389,8 @@ class Items:
 
     def _commit(self, rev: str) -> str:
         done = self._run(self.top, "rev-parse", "--verify", f"{rev}^{{commit}}")
+        if done.returncode != 0 and rev == "HEAD":
+            raise ItemError(f"the project has no commit yet: {NO_COMMIT}")
         if done.returncode != 0:
             raise ItemError(f"not a commit: {rev}")
         return done.stdout.decode().strip()

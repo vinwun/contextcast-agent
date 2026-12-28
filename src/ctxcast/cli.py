@@ -228,6 +228,25 @@ def _record(args: argparse.Namespace) -> int:
     return 0
 
 
+def git_note(project: Path) -> str | None:
+    """What keeps agents from starting in this project, if anything: they work in git
+    worktrees, which need a repository with a commit."""
+
+    def git(*args: str) -> int:
+        cmd = ["git", "-C", str(project), *args]
+        return subprocess.run(cmd, capture_output=True, timeout=10).returncode
+
+    try:
+        top, head = git("rev-parse", "--show-toplevel"), git("rev-parse", "--verify", "-q", "HEAD")
+    except (OSError, subprocess.SubprocessError):
+        return "not installed; agents cannot start without it"
+    if top != 0:
+        return "not a repository; agents can start after git init and a first commit"
+    if head != 0:
+        return "no commit yet; agents can start after a first commit"
+    return None
+
+
 def ignore_agent_worktrees(project: Path) -> None:
     """Keep the triage's agent worktrees (Claude Code puts them in .claude/worktrees/ of
     the repository) out of git status, without touching the project's own .gitignore."""
@@ -291,6 +310,8 @@ def _start(args: argparse.Namespace) -> int:
 def _print_details(config: Config, project: Path) -> None:
     """What the triage needs to know besides how to record."""
     print(f"Data folder: {(project / config.data_dir).resolve()}")
+    if note := git_note(project):
+        print(f"Git: {note}")
     low = f"{config.agent_model_min}/{config.agent_effort_min}"
     high = f"{config.agent_model_max}/{config.agent_effort_max}"
     limit = f"at most {config.max_agents} at once" if config.max_agents else "no limit"

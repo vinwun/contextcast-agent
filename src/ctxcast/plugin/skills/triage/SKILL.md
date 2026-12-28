@@ -15,8 +15,19 @@ recorder by running, in the project folder:
 
 (In PowerShell, put `&` in front.) It waits until the recorder is ready and prints how to
 record, the data folder, the settings for agents, whether accepted items are committed
-and whether announcements are on. Tell the user in one short sentence, in their language, how to record. If it
-fails, show the error.
+and whether announcements are on. Tell the user in one short sentence, in their language,
+how to record. If it fails, show the error.
+
+If it printed a `Git:` line, the project has no commit yet or is no git repository, and
+agents cannot start until it has one. Sort clips into the list as usual, but before the
+first agent prepare a first commit: see what it would contain, and which entries a
+`.gitignore` needs for what does not belong in git (dependencies, build output, large
+files, anything that looks like a key or password; only what is really there). Then ask
+the user, as an item waiting for them (and an announcement, if problems are announced),
+e.g. "No commit yet: make a first commit (12 files, node_modules into .gitignore)?", or
+for a folder without a repository "git init and a first commit here in <folder>?". Do it,
+`.gitignore` included, only after a clear yes, with a short message like "Initial
+commit", then start the agents that were waiting.
 
 ## Left from an earlier session
 
