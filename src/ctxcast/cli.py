@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import IO
 
@@ -39,6 +40,12 @@ def main(argv: list[str] | None = None) -> int:
     say.add_argument("text", nargs="+", help="what to say")
     say.add_argument("--lang", default="", help="language of the text, like de or en")
     say.add_argument("--project", type=Path, default=Path.cwd(), help="project folder")
+    clean = commands.add_parser(
+        "clean", help="delete old clips (keep_clips_days) in all projects ctxcast recorded in"
+    )
+    limit = clean.add_mutually_exclusive_group()
+    limit.add_argument("--days", type=int, help="older than this, in every project")
+    limit.add_argument("--all", action="store_true", help="all of them, in every project")
     record = commands.add_parser(
         "record",
         help="record in the foreground (clips are sent to the Claude Code session that "
@@ -77,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         "start": _start,
         "stop": _stop,
         "say": _say,
+        "clean": _clean,
         "record": _record,
         "frames": _frames,
         **dict.fromkeys(("agent", "base", "worktree", "test", "keep", "back", "drop"), _item),
@@ -287,6 +295,20 @@ def _say(args: argparse.Namespace) -> int:
         return 0
     speech.enqueue(" ".join(args.text), args.lang.lower())
     print("Queued.")
+    return 0
+
+
+def _clean(args: argparse.Namespace) -> int:
+    from ctxcast import cleanup
+
+    if args.days is not None and args.days < 1:
+        raise ValueError("--days must be 1 or more (--all deletes all)")
+    spare = cleanup.SPARE
+    if args.all and session.running() is None:
+        spare = timedelta(0)  # no recorder, so no clip is in the works
+    elif args.all:
+        print("A recorder is running: clips of the last hour stay.")
+    print(cleanup.clean(0 if args.all else args.days, spare=spare))
     return 0
 
 

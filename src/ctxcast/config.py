@@ -27,6 +27,7 @@ class Config:
     min_press_ms: int = 300
     language: str = "auto"  # whisper language code like "de" or "en", or "auto" to detect
     data_dir: str = ".ctxcast"  # clips, status list, project settings; global setting only
+    keep_clips_days: int = 30  # older clips are deleted, in every project; 0 = keep them
     video_fps: int = 30
     video_max_px: int = 1920  # longest edge of the recorded video
     frame_max_px: int = 1280  # longest edge of the images Claude looks at (sets token cost)
@@ -55,6 +56,7 @@ class Config:
 
 RANGES: dict[str, tuple[int, int]] = {
     "min_press_ms": (0, 5000),
+    "keep_clips_days": (0, 3650),
     "video_fps": (1, 120),
     "video_max_px": (64, 8192),
     "frame_max_px": (64, 8192),

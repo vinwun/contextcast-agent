@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ctxcast import cleanup
 from ctxcast.config import Config
 from ctxcast.recording import clip, frames, screen, sound, speech
 from ctxcast.recording.audio import AudioRecorder, align, write_wav
@@ -93,6 +94,7 @@ class Capture:
 class Recorder:
     def __init__(self, config: Config, project_dir: Path, deliver: Callable[[str], None]) -> None:
         self._config = config
+        self._project = project_dir
         self._data_dir = project_dir / config.data_dir
         self._deliver = deliver
         # language of the last clip, for the voice of the announcements
@@ -117,6 +119,9 @@ class Recorder:
         )
         self._encoder = screen.pick_encoder()
         clip.ensure_data_dir(self._data_dir)
+        cleanup.remember(self._project)
+        # in every project, so in the background: start-up does not wait for it
+        threading.Thread(target=self._clean, daemon=True).start()
         speaker = None
         if config.speech_volume:
             speaker = speech.Speaker(
@@ -178,6 +183,12 @@ class Recorder:
                 for finisher in finishing:
                     finisher.join()
         lease.release()  # only after the last clip is delivered
+
+    def _clean(self) -> None:
+        try:
+            log.info("old clips: %s", cleanup.clean())
+        except Exception:
+            log.exception("could not delete old clips")
 
     def _finish(self, capture: Capture, released_at: float, processing: ThreadPoolExecutor) -> None:
         raw = capture.stop(released_at)
