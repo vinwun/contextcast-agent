@@ -12,6 +12,18 @@ from ctxcast.recording.clip import Segment, Word
 
 log = logging.getLogger(__name__)
 
+# People say at most about 6-8 words a second. Whisper sometimes ends a clip that stops
+# mid-sentence with made-up text squeezed into a few hundredths of a second ("Vielen
+# Dank.", the last words repeated over and over).
+MAX_WORDS_PER_SECOND = 10
+
+
+def spoken(start: float, end: float, text: str) -> bool:
+    """False for a segment of several words too fast to have been said. A single word is
+    kept: real ones sometimes get a timestamp of almost no length."""
+    words = len(text.split())
+    return words < 2 or words <= MAX_WORDS_PER_SECOND * (end - start)
+
 
 class Transcriber:
     """Loads the model once; ``device='auto'`` uses the GPU if CUDA works, else the CPU."""
@@ -51,7 +63,7 @@ class Transcriber:
                 tuple(Word(w.start, w.end, w.word.strip()) for w in s.words or ()),
             )
             for s in segments
-            if s.text.strip()
+            if s.text.strip() and spoken(s.start, s.end, s.text)
         ]
 
     def _warm_up(self) -> None:

@@ -41,6 +41,7 @@ def agent(
         path = worktree / name
         lines = path.read_text().splitlines() if path.exists() else []
         lines = [new if line == old else line for line in lines] if old else [*lines, new]
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(f"{line}\n" for line in lines))
     return worktree
 
@@ -167,12 +168,28 @@ def test_an_item_building_on_another(repo: Path) -> None:
     assert "FIFTEEN" in git(repo, "show", "HEAD") and "+TEN" not in git(repo, "show", "HEAD")
 
 
-def test_own_change_and_uncommitted_lines_in_the_way(repo: Path) -> None:
+def test_base_has_new_files_of_applied_items(repo: Path) -> None:
     items = Items(repo, ".ctxcast")
-    (repo / "app.txt").write_text(text(repo).replace("1\n", "ONE\n", 1))
-    assert items.own(3, [repo / "app.txt"]) == "#3 applied for testing: app.txt"
+    assert items.base() == git(repo, "rev-parse", "HEAD").strip()  # nothing changed
+    agent(repo, 5, {"app.txt": "10>TEN", "voices/a.txt": ">a"})
+    items.test(5)  # voices/a.txt is untracked in the project now
+
+    files = git(repo, "ls-tree", "-r", "--name-only", items.base()).split()
+    assert files == ["app.txt", "other.txt", "voices/a.txt"]  # no worktree, no data folder
+    assert status(repo) == " M app.txt\n"  # the project's own index is untouched
+
+
+def test_triage_worktree_and_uncommitted_lines_in_the_way(repo: Path) -> None:
+    items = Items(repo, ".ctxcast")
+    folder = Path(items.worktree(3).split(" under ")[1])
+    (folder / "app.txt").write_text(text(repo).replace("1\n", "ONE\n", 1))
+    assert "ONE" not in text(repo)  # the project is untouched until the user tests it
+    assert items.test(3) == "#3 applied for testing: app.txt"
     assert items.back(3) == "#3 taken back out"
+    assert items.worktree(3) == f"#3: change the files under {folder}"  # for a fix
     assert "ONE" not in text(repo)
+    assert items.drop(3).startswith("#3 dropped")
+    assert not folder.exists()
 
     agent(repo, 5, {"app.txt": "1>UNO"})
     (repo / "app.txt").write_text(text(repo).replace("1\n", "mine\n", 1))

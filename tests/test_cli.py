@@ -25,7 +25,7 @@ def test_no_repository_is_fine(tmp_path: Path):
     assert not (tmp_path / ".claude").exists()
 
 
-def test_own_takes_the_number_first(tmp_path: Path, capsys):
+def test_worktree_prints_where_to_change_the_files(tmp_path: Path, capsys):
     from ctxcast.cli import main
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -33,6 +33,7 @@ def test_own_takes_the_number_first(tmp_path: Path, capsys):
     run = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com"]
     subprocess.run([*run, "add", "a.txt"], check=True)
     subprocess.run([*run, "commit", "-qm", "base"], check=True)
-    (tmp_path / "a.txt").write_text("y\n")
-    assert main(["own", "3", str(tmp_path / "a.txt"), "--project", str(tmp_path)]) == 0
-    assert capsys.readouterr().out.strip() == "#3 applied for testing: a.txt"
+    assert main(["worktree", "3", "--project", str(tmp_path)]) == 0
+    folder = (tmp_path / ".claude" / "worktrees" / "item-003").resolve()
+    assert capsys.readouterr().out.strip() == f"#3: change the files under {folder}"
+    assert (folder / "a.txt").exists()

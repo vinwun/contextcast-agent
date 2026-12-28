@@ -119,11 +119,13 @@ Where an item goes:
 - **Question:** answer it if you can do so quickly from what you see or the project; the
   answer goes into the list (done). A question that needs real research goes to an agent.
 - **Tiny, obvious change** (a text, a value, a colour; a few lines in one place you find
-  quickly), where an agent would be overkill: make it yourself in the project, but only in
-  files without uncommitted changes (`git diff --quiet -- <file>`), else hand it to an
-  agent. Then run `{ctxcast} own <n> <files>` (it saves the change as the item's patch)
-  and move the item to applied for testing; it is kept or taken back like an agent's
-  work. Anything bigger goes to an agent; do not fill this chat with a long task.
+  quickly), where an agent would be overkill: make it yourself, but not in the project,
+  which the user may be testing right now. Run `{ctxcast} worktree <n>` (with
+  `--builds-on <m> ...` if it builds on items not committed yet); it prints a folder with
+  a copy of the project for this item. Change the files under that folder only, then move
+  the item to ready to test, with the same two sub-bullets as an agent's work; from there
+  it is tested, kept or taken back like an agent's work. Anything bigger goes to an agent;
+  do not fill this chat with a long task.
 - **Deliberately not started** (the user wants it only noted, or done later: "note it,
   but not yet", "we'll do that later"): not started. This section is only for such items,
   not a place to park an item until you get to it.
@@ -323,7 +325,9 @@ user asks for an item that is not applied yet, they want to test it, even if the
 could also mean keeping it. Run `test`, move the item to applied for testing. If it is
 refused, say why in your chat reply (and announce it, if problems are announced). If a
 commit since is in the way, you can ask the agent to bring its work onto the current
-commit (then register its new start with `agent`).
+commit (then register its new start with `agent`). If another applied item is in the
+way, the agent can bring its work onto `{ctxcast} base` instead (register it with
+`--builds-on` that item).
 
 **Keep it**: only when the user clearly says that an applied item works or should be
 kept ("works", "that's good, keep it", "commit #6"). Keeping an item that is not applied
@@ -336,9 +340,9 @@ items by hand.
 
 **Not right yet** (the user describes what is wrong): run `back` if it is applied. Send
 the user's description, in their words, to the same agent (SendMessage), saying that this
-was the result of testing its changes, or fix your own small change again (then `own`
-anew). The item goes back to in progress; or to waiting for you, if what the user said
-needs a decision first.
+was the result of testing its changes, or fix your own small change in its folder
+(`{ctxcast} worktree <n>` prints it again). The item goes back to in progress; or to
+waiting for you, if what the user said needs a decision first.
 
 **Drop it** ("forget #6") or **not now** ("leave that for later"): if its agent is still
 running, stop it (TaskStop), then run `drop`. The item goes to done ("dropped") or to not

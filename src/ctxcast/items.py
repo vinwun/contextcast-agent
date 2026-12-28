@@ -9,8 +9,10 @@ applied for testing together, and each can be kept as its own commit or taken ba
 What ctxcast knows about an item is in ``items/<nnn>.json``.
 """
 
+import contextlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass, field, fields
@@ -56,9 +58,27 @@ class Items:
 
     def base(self) -> str:
         """A commit of the project as it is now, applied items included, for an agent
-        whose item builds on items that are not committed yet."""
-        stash = self._text(self.top, "stash", "create").strip()
-        return stash or self._text(self.top, "rev-parse", "HEAD").strip()
+        whose item builds on items that are not committed yet. New files count too (an
+        applied item's new files are untracked); ignored files, agent worktrees and the
+        data folder do not."""
+        head = self._commit("HEAD")
+        excluded = [".claude/worktrees"]
+        with contextlib.suppress(ValueError):  # unless the data folder is outside the repo
+            excluded.append(self.folder.parent.relative_to(self.top.resolve()).as_posix())
+        index = self._text(self.top, "rev-parse", "--path-format=absolute", "--git-path", "index")
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+            if Path(index.strip()).exists():  # a copy keeps git from hashing every file again
+                shutil.copyfile(index.strip(), env["GIT_INDEX_FILE"])
+            else:
+                self._run_ok(self.top, "read-tree", head, env=env)
+            pathspec = [".", *(f":(exclude){path}" for path in excluded)]
+            self._run_ok(self.top, "add", "-A", "--", *pathspec, env=env)
+            tree = self._text(self.top, "write-tree", env=env).strip()
+        if tree == self._text(self.top, "rev-parse", f"{head}^{{tree}}").strip():
+            return head
+        message = ["-m", "ctxcast base"]
+        return self._text(self.top, "commit-tree", tree, "-p", head, *message, env=IDENTITY).strip()
 
     def register(
         self,
@@ -86,28 +106,18 @@ class Items:
         after = f", builds on {self._refs(state.builds_on)}" if state.builds_on else ""
         return f"#{number}: agent {worktree.name}, start {state.start[:7]}{after}"
 
-    def own(self, number: int, files: list[Path]) -> str:
-        """Record a change the triage made itself in the project (already in place)."""
-        paths = [f.resolve().relative_to(self.top.resolve()).as_posix() for f in files]
-        head = self._commit("HEAD")
-        with tempfile.TemporaryDirectory() as tmp:
-            env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-            self._run_ok(self.top, "read-tree", head, env=env)
-            for path in paths:
-                blob = self._work_blob(path)
-                if blob is None:
-                    self._run_ok(self.top, "update-index", "--force-remove", "--", path, env=env)
-                else:
-                    mode = self._mode(head, path) or "100644"
-                    info = f"{mode},{blob},{path}"
-                    self._run_ok(self.top, "update-index", "--add", "--cacheinfo", info, env=env)
-            tree = self._text(self.top, "write-tree", env=env).strip()
-        if tree == self._text(self.top, "rev-parse", f"{head}^{{tree}}").strip():
-            raise ItemError(f"no changes in {', '.join(paths)}")
+    def worktree(self, number: int, builds_on: list[int] | None = None) -> str:
+        """A worktree for a small change the triage makes itself, registered like an
+        agent's, so the project stays untouched until the user asks to test it. Gives the
+        same worktree again while it exists, for a fix after testing."""
         state = self._load(number)
-        state.start, state.applied, state.kept = head, True, False
-        self._store_result(number, state, tree)
-        return f"#{number} applied for testing: {', '.join(paths)}"
+        if state.worktree and Path(state.worktree).is_dir():
+            return f"#{number}: change the files under {state.worktree}"
+        start = self.base() if builds_on else self._commit("HEAD")
+        path = self.top / ".claude" / "worktrees" / f"item-{number:03d}"
+        self._run_ok(self.top, "worktree", "add", "--detach", str(path), start)
+        self.register(number, start, worktree=path, branch="", builds_on=builds_on)
+        return f"#{number}: change the files under {path.resolve()}"
 
     def test(self, number: int) -> str:
         """Merge the item's changes into the project, uncommitted and unstaged."""
