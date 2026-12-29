@@ -15,7 +15,7 @@ import ctxcast
 from ctxcast import inbox, session
 from ctxcast.config import Config, ConfigError, load_config
 from ctxcast.recording.clip import ensure_data_dir
-from ctxcast.recording.hotkey import key_code, usage
+from ctxcast.recording.hotkey import parse, usage
 
 START_TIMEOUT = 100  # seconds; below the 2 minutes Claude Code gives a command by default
 
@@ -215,7 +215,7 @@ def _load(project: Path) -> Config:
     config = load_config(project)
     if (project / config.data_dir).is_dir():  # e.g. created by hand for its config.toml
         ensure_data_dir(project / config.data_dir)
-    key_code(config.hotkey)  # fail now on an unknown key, not in the background
+    parse(config.hotkey)  # fail now on an unknown key, not in the background
     if shutil.which("ffmpeg") is None:
         raise ConfigError("ffmpeg not found on PATH")
     return config
