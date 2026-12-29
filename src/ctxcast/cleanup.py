@@ -1,7 +1,8 @@
 """Deleting old clips, in every project ctxcast has recorded in, not only the current one:
 a project that is finished and never started again is cleaned up the next time ctxcast
 runs anywhere. Those projects are listed in ``projects.txt``; each keeps its clips as long
-as its own ``keep_clips_days`` says."""
+as its own ``keep_clips_days`` says. ``uninstall`` removes what ctxcast left on the
+computer."""
 
 import os
 import shutil
@@ -9,7 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ctxcast.config import ConfigError, load_config
+from ctxcast.config import Config, ConfigError, load_config
+from ctxcast.install import PLUGIN_DIR, is_plugin
 
 PROJECTS_FILE = Path.home() / ".claude" / "ctxcast" / "projects.txt"
 STAMP = "%Y-%m-%d_%H-%M-%S"  # the start of each clip folder's name
@@ -79,6 +81,53 @@ def clean(
     if len(kept) != len(_read(file)):
         _write(file, kept)
     return Cleaned(clips, size, projects)
+
+
+def uninstall(
+    data: bool = False, file: Path = PROJECTS_FILE, plugin: Path = PLUGIN_DIR
+) -> list[str]:
+    """Delete the clips in every listed project, the plugin and ctxcast's own folder (the
+    folder of ``file``: settings, log, project list); with ``data`` also the data folders
+    of the listed projects, else name them. Run it with no recorder running. Returns what
+    happened, one line each."""
+    folders = []  # before the settings that may name the data folder are gone
+    for project in map(Path, _read(file)):
+        try:
+            config = load_config(project)
+        except (ConfigError, OSError):
+            config = Config()
+        folder = project / config.data_dir
+        if folder.is_dir() and _ours(project, folder):
+            folders.append(folder)
+    lines = [str(clean(0, file=file, spare=timedelta(0)))]
+    if data:
+        for folder in folders:
+            shutil.rmtree(folder, ignore_errors=True)
+            lines.append(f"{'Kept (in use?)' if folder.exists() else 'Deleted'} {folder}")
+    elif folders:
+        lines.append("Data folders left (status list, item notes; --data deletes them):")
+        lines += [f"  {folder}" for folder in folders]
+    for folder, what in ((plugin, "the Claude Code plugin"), (file.parent, "ctxcast's settings")):
+        if not folder.exists():
+            continue
+        if folder == plugin and not is_plugin(folder):
+            lines.append(f"Kept {folder}: it is not the ctxcast plugin")
+            continue
+        shutil.rmtree(folder, ignore_errors=True)
+        lines.append(f"{'Could not delete' if folder.exists() else 'Deleted'} {what}: {folder}")
+    return lines
+
+
+def _ours(project: Path, folder: Path) -> bool:
+    """A data folder ctxcast made inside the project: never the project itself, or a folder
+    elsewhere that ``data_dir`` might name."""
+    project, folder = project.resolve(), folder.resolve()
+    ignore = folder / ".gitignore"
+    return (
+        project in folder.parents
+        and ignore.is_file()
+        and ignore.read_text(encoding="utf-8").strip() == "*"
+    )
 
 
 def clip_time(name: str) -> datetime | None:

@@ -34,8 +34,7 @@ def install(target: Path = PLUGIN_DIR) -> Path:
                 text = text.replace(key, value)
             files[source.relative_to(TEMPLATES)] = text
     if target.exists():
-        manifest = target / ".claude-plugin" / "plugin.json"
-        if '"name": "ctxcast"' not in (manifest.read_text("utf-8") if manifest.is_file() else ""):
+        if not is_plugin(target):
             raise FileExistsError(f"{target} exists and is not the ctxcast plugin")
         shutil.rmtree(target)
     for relative, text in files.items():
@@ -43,3 +42,9 @@ def install(target: Path = PLUGIN_DIR) -> Path:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
     return target
+
+
+def is_plugin(target: Path) -> bool:
+    """Whether ``target`` holds the ctxcast plugin (and not something else of that name)."""
+    manifest = target / ".claude-plugin" / "plugin.json"
+    return manifest.is_file() and '"name": "ctxcast"' in manifest.read_text("utf-8")

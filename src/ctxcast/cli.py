@@ -49,6 +49,14 @@ def main(argv: list[str] | None = None) -> int:
     limit = clean.add_mutually_exclusive_group()
     limit.add_argument("--days", type=int, help="older than this, in every project")
     limit.add_argument("--all", action="store_true", help="all of them, in every project")
+    uninstall = commands.add_parser(
+        "uninstall",
+        help="delete all clips, the Claude Code plugin and ctxcast's settings (then: pipx "
+        "uninstall contextcast-agent)",
+    )
+    uninstall.add_argument(
+        "--data", action="store_true", help="also delete the data folders (.ctxcast) of projects"
+    )
     record = commands.add_parser(
         "record",
         help="record in the foreground (clips are sent to the Claude Code session that "
@@ -89,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         "stop": _stop,
         "say": _say,
         "clean": _clean,
+        "uninstall": _uninstall,
         "status": _status,
         "record": _record,
         "frames": _frames,
@@ -368,6 +377,19 @@ def _clean(args: argparse.Namespace) -> int:
     elif args.all:
         print("A recorder is running: clips of the last hour stay.")
     print(cleanup.clean(0 if args.all else args.days, spare=spare))
+    return 0
+
+
+def _uninstall(args: argparse.Namespace) -> int:
+    from ctxcast import cleanup
+
+    if session.stop():
+        print("Recorder stopped.")
+    if session.running():
+        raise OSError("the recorder is still running; try again in a moment")
+    for line in cleanup.uninstall(args.data):
+        print(line)
+    print("Restart Claude Code. To remove ctxcast itself: pipx uninstall contextcast-agent")
     return 0
 
 

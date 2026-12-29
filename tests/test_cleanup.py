@@ -5,7 +5,7 @@ import pytest
 
 from ctxcast import cleanup
 from ctxcast.cleanup import clean, remember
-from ctxcast.config import load_config
+from ctxcast.config import Config, load_config
 
 NOW = datetime(2026, 12, 28, 12, 0, 0)
 
@@ -58,3 +58,44 @@ def test_days_for_all_projects_and_all(tmp_path: Path) -> None:
     assert clip_names(a) == [] and clip_names(b) == ["2026-12-28_11-30-00"]  # the last hour
     assert str(clean(0, NOW, listed, spare=timedelta(0))).startswith("Deleted 1 clip")
     assert clip_names(b) == []
+
+
+def test_uninstall_deletes_clips_plugin_and_settings_and_data_on_request(tmp_path: Path) -> None:
+    state = tmp_path / "home" / "ctxcast"
+    listed = state / "projects.txt"
+    plugin = tmp_path / "home" / "skills" / "ctxcast"
+    (plugin / ".claude-plugin").mkdir(parents=True)
+    (plugin / ".claude-plugin" / "plugin.json").write_text('{"name": "ctxcast"}')
+    a = project(tmp_path / "a", "2026-12-28_11-59-00")
+    (a / ".ctxcast" / ".gitignore").write_text("*\n")
+    (a / ".ctxcast" / "STATUS.md").write_text("# Status\n")
+    b = project(tmp_path / "b", "2026-12-20_10-00-00")  # no .gitignore: not touched
+    remember(a, listed)
+    remember(b, listed)
+
+    lines = cleanup.uninstall(file=listed, plugin=plugin)
+    assert lines[0] == "Deleted 2 clips (0 MB) in 2 projects."
+    assert f"  {a / '.ctxcast'}" in lines and all(str(b) not in line for line in lines)
+    assert (a / ".ctxcast" / "STATUS.md").exists()
+    assert not plugin.exists() and not state.exists()
+
+    remember(a, listed)
+    assert cleanup.uninstall(True, listed, plugin)[1] == f"Deleted {a / '.ctxcast'}"
+    assert not (a / ".ctxcast").exists() and (b / ".ctxcast").exists() and a.exists()
+
+
+def test_uninstall_keeps_a_foreign_plugin_folder_and_a_data_dir_outside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = tmp_path / "state" / "projects.txt"
+    plugin = tmp_path / "skills" / "ctxcast"
+    plugin.mkdir(parents=True)
+    a = tmp_path / "a"
+    a.mkdir()
+    (a / ".gitignore").write_text("*\n")  # data_dir = "." would name the project itself
+    monkeypatch.setattr(cleanup, "load_config", lambda p: Config(data_dir="."))
+    remember(a, listed)
+
+    lines = cleanup.uninstall(True, listed, plugin)
+    assert f"Kept {plugin}: it is not the ctxcast plugin" in lines
+    assert plugin.exists() and (a / ".gitignore").exists()
